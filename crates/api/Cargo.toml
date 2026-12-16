@@ -1,0 +1,37 @@
+[package]
+name = "slashfs-api"
+description = "Types and client for the slashfs Provider API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["slashfs", "provider", "sync", "sse", "s3"]
+categories = ["api-bindings", "network-programming"]
+
+[dependencies]
+arc-swap.workspace = true
+base64.workspace = true
+bytes.workspace = true
+ciborium.workspace = true
+futures-util.workspace = true
+opendal.workspace = true
+opendal-executor-tokio.workspace = true
+opendal-http-transport-reqwest.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_bytes.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+cbor-diag.workspace = true
+slashfs-provider-mock = { path = "../provider-mock" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

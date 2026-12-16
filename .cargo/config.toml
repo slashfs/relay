@@ -1,0 +1,5 @@
+[registry]
+global-min-publish-age = "7 days"
+
+[alias]
+xtask = "run --quiet --package xtask --"

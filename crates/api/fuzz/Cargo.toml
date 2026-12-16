@@ -1,0 +1,30 @@
+[package]
+name = "slashfs-api-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde = "1"
+slashfs-api = { path = ".." }
+
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "cbor_bodies"
+path = "fuzz_targets/cbor_bodies.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sse_frames"
+path = "fuzz_targets/sse_frames.rs"
+test = false
+doc = false
+bench = false
