@@ -28,14 +28,14 @@ pub(super) fn caller(
     let known_anywhere = state
         .drives
         .values()
-        .any(|d| d.members.values().any(|m| m.token == token));
+        .any(|d| d.members.values().any(|m| m.token.expose() == token));
     if !known_anywhere {
         return Err(error(ErrorCode::Unauthenticated, "unknown session token"));
     }
     let Some(found) = state
         .drives
         .get(drive)
-        .and_then(|d| d.members.values().find(|m| m.token == token))
+        .and_then(|d| d.members.values().find(|m| m.token.expose() == token))
     else {
         return Err(error(ErrorCode::NotFound, "no such drive"));
     };

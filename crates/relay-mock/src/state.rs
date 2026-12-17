@@ -5,7 +5,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
 use slashfs_protocol::discovery::Discovery;
-use slashfs_protocol::{Entry, Event, Member, MemberId, Role, Seq};
+use slashfs_protocol::{Entry, Event, Member, MemberId, Role, Seq, SessionToken};
 use tokio::sync::{broadcast, watch};
 
 pub(crate) struct Shared {
@@ -42,7 +42,7 @@ pub(crate) struct DriveState {
 
 pub(crate) struct MemberState {
     pub(crate) member: Member,
-    pub(crate) token: String,
+    pub(crate) token: SessionToken,
     pub(crate) revoked: bool,
 }
 
@@ -53,13 +53,13 @@ impl MockState {
     }
 
     /// Adds a member with `role` to `drive`, with a fresh session token.
-    pub(crate) fn add_member(&mut self, drive: &str, role: Role) -> (Member, String) {
+    pub(crate) fn add_member(&mut self, drive: &str, role: Role) -> (Member, SessionToken) {
         let member = Member {
             id: MemberId::new(self.fresh_id("m")).unwrap(),
             role,
             expires_at: None,
         };
-        let token = self.fresh_id("session-");
+        let token = SessionToken::new(self.fresh_id("session-"));
         self.drives.get_mut(drive).unwrap().members.insert(
             member.id.clone(),
             MemberState {
@@ -69,6 +69,15 @@ impl MockState {
             },
         );
         (member, token)
+    }
+
+    pub(crate) fn member_mut(&mut self, drive: &str, member: &MemberId) -> &mut MemberState {
+        self.drives
+            .get_mut(drive)
+            .unwrap()
+            .members
+            .get_mut(member)
+            .unwrap()
     }
 }
 

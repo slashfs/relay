@@ -90,19 +90,22 @@ impl Client {
         Ok(doc)
     }
 
-    /// Creates a drive and makes the caller its first owner.
+    /// Creates a drive with a first owner member and returns its record.
+    ///
+    /// The protocol doesn't yet say how the first owner opens a session;
+    /// drive genesis will.
     ///
     /// # Errors
     ///
     /// Any [`Error`] from transport, an error status or decoding.
     pub async fn create_drive(&self) -> Result<DriveRecord, Error> {
-        let bytes = cbor::to_vec(&CreateDriveRequest {})?;
-        let request = self
-            .request(Method::POST, "v1/drives")
-            .timeout(CALL_TIMEOUT)
-            .header(header::CONTENT_TYPE, cbor::MEDIA_TYPE)
-            .body(bytes);
-        decode(self.send(request).await?).await
+        self.call(
+            Method::POST,
+            "v1/drives",
+            None,
+            Some(&CreateDriveRequest {}),
+        )
+        .await
     }
 
     /// Calls on one drive with a session token.
@@ -115,14 +118,15 @@ impl Client {
         }
     }
 
-    fn request(&self, method: Method, path: &str) -> RequestBuilder {
-        self.http
+    fn request(&self, method: Method, path: &str, token: Option<&SessionToken>) -> RequestBuilder {
+        let request = self
+            .http
             .request(method, self.base.join(path))
-            .header(header::ACCEPT, cbor::MEDIA_TYPE)
-    }
-
-    fn authorized(&self, method: Method, path: &str, token: &SessionToken) -> RequestBuilder {
-        self.request(method, path).bearer_auth(token.expose())
+            .header(header::ACCEPT, cbor::MEDIA_TYPE);
+        match token {
+            Some(token) => request.bearer_auth(token.expose()),
+            None => request,
+        }
     }
 
     /// Sends `request` and turns error statuses into [`Error::Api`].
@@ -139,7 +143,7 @@ impl Client {
         &self,
         method: Method,
         path: &str,
-        token: &SessionToken,
+        token: Option<&SessionToken>,
         body: Option<&(impl Serialize + Sync + ?Sized)>,
     ) -> Result<T, Error> {
         decode(self.call_raw(method, path, token, body).await?).await
@@ -149,10 +153,10 @@ impl Client {
         &self,
         method: Method,
         path: &str,
-        token: &SessionToken,
+        token: Option<&SessionToken>,
         body: Option<&(impl Serialize + Sync + ?Sized)>,
     ) -> Result<Response, Error> {
-        let mut request = self.authorized(method, path, token).timeout(CALL_TIMEOUT);
+        let mut request = self.request(method, path, token).timeout(CALL_TIMEOUT);
         if let Some(body) = body {
             let bytes = cbor::to_vec(body)?;
             request = request
@@ -232,7 +236,7 @@ impl DriveClient {
     /// decoding.
     pub async fn get(&self) -> Result<DriveRecord, Error> {
         self.client
-            .call(Method::GET, &self.path(""), &self.token, NO_BODY)
+            .call(Method::GET, &self.path(""), Some(&self.token), NO_BODY)
             .await
     }
 
@@ -243,7 +247,7 @@ impl DriveClient {
     /// [`Error::Api`] with `forbidden` for non-owners, or as for [`Self::get`].
     pub async fn delete(&self) -> Result<(), Error> {
         self.client
-            .call_raw(Method::DELETE, &self.path(""), &self.token, NO_BODY)
+            .call_raw(Method::DELETE, &self.path(""), Some(&self.token), NO_BODY)
             .await
             .map(drop)
     }
@@ -267,7 +271,7 @@ impl DriveClient {
             .call(
                 Method::POST,
                 &self.path("entries"),
-                &self.token,
+                Some(&self.token),
                 Some(&Borrowed { entries }),
             )
             .await?;
@@ -283,7 +287,7 @@ impl DriveClient {
     pub async fn entries(&self, query: &EntryQuery) -> Result<EntryPage, Error> {
         let path = format!("{}?{}", self.path("entries"), query.to_query_string());
         self.client
-            .call(Method::GET, &path, &self.token, NO_BODY)
+            .call(Method::GET, &path, Some(&self.token), NO_BODY)
             .await
     }
 
@@ -296,7 +300,7 @@ impl DriveClient {
     pub async fn delete_entry(&self, seq: Seq) -> Result<(), Error> {
         let path = self.path(&format!("entries/{seq}"));
         self.client
-            .call_raw(Method::DELETE, &path, &self.token, NO_BODY)
+            .call_raw(Method::DELETE, &path, Some(&self.token), NO_BODY)
             .await
             .map(drop)
     }
@@ -316,7 +320,7 @@ impl DriveClient {
     pub(crate) async fn open_events(&self, last_event_id: u64) -> Result<Response, Error> {
         let request = self
             .client
-            .authorized(Method::GET, &self.path("events"), &self.token)
+            .request(Method::GET, &self.path("events"), Some(&self.token))
             .header(header::ACCEPT, crate::sse::MEDIA_TYPE)
             .header("Last-Event-ID", last_event_id.to_string());
         self.client.send(request).await

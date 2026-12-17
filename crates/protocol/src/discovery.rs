@@ -96,15 +96,37 @@ mod tests {
     }
 
     #[test]
-    fn the_name_is_optional_and_low_limits_fail_the_minimums() {
+    fn a_document_without_a_name_or_v1_still_parses() {
         let json = r#"{ "api": ["v2"], "limits":
-            { "max_entry_bytes": 10, "max_batch": 1, "max_page": 1 } }"#;
+            { "max_entry_bytes": 1048576, "max_batch": 64, "max_page": 100 } }"#;
 
         let doc: Discovery = serde_json::from_str(json).expect("valid document");
 
-        assert!(!doc.supports_v1());
         assert_eq!(doc.name, None);
-        assert!(!doc.limits.meets_minimums());
+        assert!(!doc.supports_v1());
+    }
+
+    #[test]
+    fn limits_below_any_minimum_fail_the_check() {
+        let low = [
+            Limits {
+                max_entry_bytes: MIN_MAX_ENTRY_BYTES - 1,
+                ..Limits::default()
+            },
+            Limits {
+                max_batch: MIN_MAX_BATCH - 1,
+                ..Limits::default()
+            },
+            Limits {
+                max_page: MIN_MAX_PAGE - 1,
+                ..Limits::default()
+            },
+        ];
+
+        for limits in low {
+            assert!(!limits.meets_minimums(), "{limits:?}");
+        }
+        assert!(Limits::default().meets_minimums());
     }
 
     #[test]

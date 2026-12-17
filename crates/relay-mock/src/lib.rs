@@ -37,9 +37,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use slashfs_protocol::discovery::{Discovery, Limits};
-use slashfs_protocol::{
-    Client, DriveClient, DriveId, DriveRecord, MemberId, RelayUrl, Role, SessionToken,
-};
+use slashfs_protocol::{Client, DriveClient, DriveId, DriveRecord, MemberId, RelayUrl, Role};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
@@ -121,15 +119,20 @@ impl MockRelay {
 
     /// Creates a drive over HTTP and returns a client with the session token
     /// of its first owner.
+    ///
+    /// # Panics
+    ///
+    /// If the relay refuses to create the drive, for example while it is
+    /// offline.
     pub async fn new_drive(&self) -> (DriveClient, DriveRecord) {
         let record = self.client().create_drive().await.unwrap();
-        let token = self.shared.lock().drives[record.id.as_str()].members[&record.member.id]
+        let token = self
+            .shared
+            .lock()
+            .member_mut(record.id.as_str(), &record.member.id)
             .token
             .clone();
-        let owner = self
-            .client()
-            .drive(record.id.clone(), SessionToken::new(token));
-        (owner, record)
+        (self.client().drive(record.id.clone(), token), record)
     }
 
     /// Adds a member with `role` to `drive` and returns a client with its
@@ -141,7 +144,7 @@ impl MockRelay {
     #[must_use]
     pub fn add_member(&self, drive: &DriveId, role: Role) -> DriveClient {
         let (_, token) = self.shared.lock().add_member(drive.as_str(), role);
-        self.client().drive(drive.clone(), SessionToken::new(token))
+        self.client().drive(drive.clone(), token)
     }
 
     /// Revokes `member` of `drive` at once: its session token stops working
@@ -153,12 +156,7 @@ impl MockRelay {
     pub fn revoke(&self, drive: &DriveId, member: &MemberId) {
         self.shared
             .lock()
-            .drives
-            .get_mut(drive.as_str())
-            .unwrap()
-            .members
-            .get_mut(member)
-            .unwrap()
+            .member_mut(drive.as_str(), member)
             .revoked = true;
         self.shared.revocations.send_modify(|n| *n += 1);
     }
