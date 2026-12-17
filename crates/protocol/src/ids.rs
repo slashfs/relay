@@ -1,9 +1,8 @@
-//! Identifiers, roles, times and session tokens shared by every part of the protocol.
+//! Identifiers, roles and session tokens shared by every part of the protocol.
 
 use std::fmt;
 use std::num::NonZeroU64;
 use std::str::FromStr;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -107,9 +106,6 @@ opaque_id!(
 pub struct Seq(NonZeroU64);
 
 impl Seq {
-    /// The first sequence number of every drive.
-    pub const FIRST: Self = Self(NonZeroU64::MIN);
-
     /// Wraps `value`, or returns `None` for 0, which is never a sequence number.
     #[must_use]
     pub const fn new(value: u64) -> Option<Self> {
@@ -124,15 +120,6 @@ impl Seq {
     pub const fn get(self) -> u64 {
         self.0.get()
     }
-
-    /// The sequence number after this one, or `None` at `u64::MAX`.
-    #[must_use]
-    pub const fn next(self) -> Option<Self> {
-        match self.0.checked_add(1) {
-            Some(value) => Some(Self(value)),
-            None => None,
-        }
-    }
 }
 
 impl fmt::Display for Seq {
@@ -146,54 +133,6 @@ impl FromStr for Seq {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         s.parse::<NonZeroU64>().map(Self)
-    }
-}
-
-/// A point in time, in whole seconds since the Unix epoch (UTC).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Timestamp(u64);
-
-impl Timestamp {
-    /// Wraps a number of seconds since the Unix epoch.
-    #[must_use]
-    pub const fn from_secs(secs: u64) -> Self {
-        Self(secs)
-    }
-
-    /// Seconds since the Unix epoch.
-    #[must_use]
-    pub const fn as_secs(self) -> u64 {
-        self.0
-    }
-
-    /// The current time, rounded down to a whole second.
-    #[must_use]
-    pub fn now() -> Self {
-        Self::from(SystemTime::now())
-    }
-
-    /// This time plus `duration`, rounded down to a whole second, saturating at
-    /// the largest representable time.
-    #[must_use]
-    pub fn saturating_add(self, duration: Duration) -> Self {
-        Self(self.0.saturating_add(duration.as_secs()))
-    }
-}
-
-impl From<SystemTime> for Timestamp {
-    /// Times before the Unix epoch become the epoch itself.
-    fn from(time: SystemTime) -> Self {
-        Self(
-            time.duration_since(UNIX_EPOCH)
-                .map_or(0, |since| since.as_secs()),
-        )
-    }
-}
-
-impl From<Timestamp> for SystemTime {
-    fn from(time: Timestamp) -> Self {
-        UNIX_EPOCH + Duration::from_secs(time.0)
     }
 }
 
@@ -239,24 +178,6 @@ impl Role {
 impl fmt::Display for Role {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
-    }
-}
-
-/// A role name that isn't `owner`, `editor` or `viewer`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown role {0:?}: use owner, editor or viewer")]
-pub struct InvalidRole(String);
-
-impl FromStr for Role {
-    type Err = InvalidRole;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "owner" => Ok(Self::Owner),
-            "editor" => Ok(Self::Editor),
-            "viewer" => Ok(Self::Viewer),
-            other => Err(InvalidRole(other.chars().take(32).collect())),
-        }
     }
 }
 

@@ -46,9 +46,7 @@ pub use crate::drive::{DriveRecord, Member};
 pub use crate::entry::{Entry, EntryKind, EntryPage, EntryQuery, NewEntry};
 pub use crate::error::{ApiError, Error, ErrorBody, ErrorCode};
 pub use crate::events::EventStream;
-pub use crate::ids::{
-    DriveId, InvalidId, InvalidRole, MemberId, Role, Seq, SessionToken, Timestamp,
-};
+pub use crate::ids::{DriveId, InvalidId, MemberId, Role, Seq, SessionToken};
 pub use crate::sse::Event;
 pub use crate::url::{InvalidUrl, RelayUrl};
 

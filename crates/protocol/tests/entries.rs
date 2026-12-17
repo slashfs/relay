@@ -180,31 +180,3 @@ async fn batches_over_the_advertised_limit_are_too_large() {
         Some(&ErrorCode::TooLarge)
     );
 }
-
-#[tokio::test]
-async fn owners_delete_entries_and_others_cant() {
-    let relay = MockRelay::start().await;
-    let (owner, _) = relay.new_drive().await;
-    let editor = relay.add_member(owner.id(), Role::Editor);
-    let seqs = owner
-        .post_entries(&[
-            NewEntry::log(b"old".to_vec()),
-            NewEntry::log(b"new".to_vec()),
-        ])
-        .await
-        .expect("owners post");
-
-    let by_editor = editor.delete_entry(seqs[0]).await;
-    owner.delete_entry(seqs[0]).await.expect("owners delete");
-    let again = owner.delete_entry(seqs[0]).await;
-
-    assert_eq!(
-        by_editor.expect_err("refused").code(),
-        Some(&ErrorCode::Forbidden)
-    );
-    assert_eq!(again.expect_err("gone").code(), Some(&ErrorCode::NotFound));
-    assert_eq!(
-        read_all(&owner, EntryQuery::default()).await,
-        [b"new".to_vec()]
-    );
-}

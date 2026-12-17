@@ -10,13 +10,12 @@ use std::sync::Arc;
 use axum::Router;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{get, post};
 use serde::Serialize;
-use slashfs_protocol::drive::Quota;
 use slashfs_protocol::{DriveId, DriveRecord, ErrorBody, ErrorCode, Member, cbor};
 
 use self::drives::{create_drive, delete_drive, discovery, get_drive};
-use self::entries::{delete_entry, list_entries, post_entries};
+use self::entries::{list_entries, post_entries};
 use self::events::events;
 use crate::state::Shared;
 
@@ -31,7 +30,6 @@ pub(crate) fn routes(shared: AppState) -> Router {
             "/v1/drives/{drive}/entries",
             post(post_entries).get(list_entries),
         )
-        .route("/v1/drives/{drive}/entries/{seq}", delete(delete_entry))
         .route("/v1/drives/{drive}/events", get(events))
         .with_state(shared)
 }
@@ -63,10 +61,6 @@ fn decode<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Response> {
 fn record(id: &str, member: Member) -> DriveRecord {
     DriveRecord {
         id: DriveId::new(id).unwrap(),
-        quota: Some(Quota {
-            bytes: 1 << 30,
-            used: 0,
-        }),
         member,
     }
 }

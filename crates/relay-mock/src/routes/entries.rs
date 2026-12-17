@@ -1,15 +1,15 @@
-//! Posting, listing and deleting entries.
+//! Posting and listing entries.
 
 use std::collections::HashMap;
 
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use slashfs_protocol::entry::{EntryPage, PostEntriesRequest, PostEntriesResponse};
 use slashfs_protocol::{Entry, EntryKind, ErrorCode, Event, Seq};
 
-use super::auth::{caller, require_owner};
+use super::auth::caller;
 use super::{AppState, cbor_response, decode, error};
 
 pub(super) async fn post_entries(
@@ -109,22 +109,4 @@ pub(super) async fn list_entries(
         .cloned()
         .collect();
     cbor_response(StatusCode::OK, &EntryPage { entries, next })
-}
-
-pub(super) async fn delete_entry(
-    State(shared): State<AppState>,
-    Path((drive, seq)): Path<(String, u64)>,
-    headers: HeaderMap,
-) -> Response {
-    let mut state = shared.lock();
-    if let Err(response) = caller(&state, &drive, &headers).and_then(|m| require_owner(&m)) {
-        return response;
-    }
-    let entries = &mut state.drives.get_mut(&drive).unwrap().entries;
-    let before = entries.len();
-    entries.retain(|e| e.seq.get() != seq);
-    if entries.len() == before {
-        return error(ErrorCode::NotFound, "no such entry");
-    }
-    StatusCode::NO_CONTENT.into_response()
 }

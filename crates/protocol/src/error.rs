@@ -18,8 +18,6 @@ pub enum ErrorCode {
     BadRequest,
     /// 401: no session token, or one the relay doesn't recognise.
     Unauthenticated,
-    /// 401: the member's access expired.
-    CredentialExpired,
     /// 401: the member was revoked.
     CredentialRevoked,
     /// 403: the caller's role doesn't allow this.
@@ -36,8 +34,6 @@ pub enum ErrorCode {
     Internal,
     /// 503: the relay is temporarily unavailable.
     Unavailable,
-    /// 507: the drive is over its quota.
-    QuotaExceeded,
     /// A code this crate doesn't know.
     Other(String),
 }
@@ -49,7 +45,6 @@ impl ErrorCode {
         match self {
             Self::BadRequest => "bad_request",
             Self::Unauthenticated => "unauthenticated",
-            Self::CredentialExpired => "credential_expired",
             Self::CredentialRevoked => "credential_revoked",
             Self::Forbidden => "forbidden",
             Self::NotFound => "not_found",
@@ -58,7 +53,6 @@ impl ErrorCode {
             Self::RateLimited => "rate_limited",
             Self::Internal => "internal",
             Self::Unavailable => "unavailable",
-            Self::QuotaExceeded => "quota_exceeded",
             Self::Other(other) => other,
         }
     }
@@ -68,7 +62,7 @@ impl ErrorCode {
     pub const fn status(&self) -> Option<u16> {
         Some(match self {
             Self::BadRequest => 400,
-            Self::Unauthenticated | Self::CredentialExpired | Self::CredentialRevoked => 401,
+            Self::Unauthenticated | Self::CredentialRevoked => 401,
             Self::Forbidden => 403,
             Self::NotFound => 404,
             Self::Conflict => 409,
@@ -76,7 +70,6 @@ impl ErrorCode {
             Self::RateLimited => 429,
             Self::Internal => 500,
             Self::Unavailable => 503,
-            Self::QuotaExceeded => 507,
             Self::Other(_) => return None,
         })
     }
@@ -87,7 +80,6 @@ impl From<String> for ErrorCode {
         match value.as_str() {
             "bad_request" => Self::BadRequest,
             "unauthenticated" => Self::Unauthenticated,
-            "credential_expired" => Self::CredentialExpired,
             "credential_revoked" => Self::CredentialRevoked,
             "forbidden" => Self::Forbidden,
             "not_found" => Self::NotFound,
@@ -96,7 +88,6 @@ impl From<String> for ErrorCode {
             "rate_limited" => Self::RateLimited,
             "internal" => Self::Internal,
             "unavailable" => Self::Unavailable,
-            "quota_exceeded" => Self::QuotaExceeded,
             _ => Self::Other(value),
         }
     }
@@ -149,10 +140,10 @@ impl ApiError {
         }
     }
 
-    /// Whether repeating the request later may succeed: 429, 5xx except 507.
+    /// Whether repeating the request later may succeed: 429 or any 5xx.
     #[must_use]
     pub const fn is_retryable(&self) -> bool {
-        matches!(self.status, 429 | 500..=506 | 508..=599)
+        matches!(self.status, 429 | 500..=599)
     }
 }
 
@@ -229,7 +220,6 @@ mod tests {
         let codes = [
             ("bad_request", 400),
             ("unauthenticated", 401),
-            ("credential_expired", 401),
             ("credential_revoked", 401),
             ("forbidden", 403),
             ("not_found", 404),
@@ -238,7 +228,6 @@ mod tests {
             ("rate_limited", 429),
             ("internal", 500),
             ("unavailable", 503),
-            ("quota_exceeded", 507),
         ];
 
         for (name, status) in codes {
@@ -254,7 +243,7 @@ mod tests {
     }
 
     #[test]
-    fn rate_limits_and_outages_are_retryable_but_quota_is_not() {
+    fn rate_limits_and_outages_are_retryable_but_refusals_are_not() {
         let api = |status| ApiError {
             status,
             code: None,
@@ -264,7 +253,7 @@ mod tests {
 
         assert!(api(429).is_retryable());
         assert!(api(503).is_retryable());
-        assert!(!api(507).is_retryable());
+        assert!(!api(401).is_retryable());
         assert!(!api(403).is_retryable());
     }
 }

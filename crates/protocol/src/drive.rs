@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ids::{DriveId, MemberId, Role, Timestamp};
+use crate::ids::{DriveId, MemberId, Role};
 
 /// The body of `POST /v1/drives`. It has no fields in v1.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,20 +17,8 @@ pub struct CreateDriveRequest {}
 pub struct DriveRecord {
     /// The drive ID.
     pub id: DriveId,
-    /// Size limit and use. `None` when the relay sets no limit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub quota: Option<Quota>,
     /// The caller's own membership.
     pub member: Member,
-}
-
-/// A drive's size limit and current use, in bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Quota {
-    /// Bytes the drive may hold.
-    pub bytes: u64,
-    /// Bytes it holds now. May lag by a few minutes.
-    pub used: u64,
 }
 
 /// One member of a drive, as the relay knows it: no name, only an ID.
@@ -40,9 +28,6 @@ pub struct Member {
     pub id: MemberId,
     /// What the member may do.
     pub role: Role,
-    /// When the member's access ends. `None` means never.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<Timestamp>,
 }
 
 #[cfg(test)]
@@ -52,11 +37,10 @@ mod tests {
     use crate::testing::diag;
 
     #[test]
-    fn member_without_expiry_leaves_the_key_out() {
+    fn members_encode_as_an_id_and_a_role() {
         let member = Member {
             id: MemberId::new("m1").expect("valid"),
             role: Role::Viewer,
-            expires_at: None,
         };
         let expected = diag(r#"{"id": "m1", "role": "viewer"}"#);
 
@@ -71,7 +55,6 @@ mod tests {
         let record: DriveRecord = cbor::from_slice(&bytes).expect("valid record");
 
         assert_eq!(record.id.as_str(), "d1");
-        assert_eq!(record.quota, None);
         assert_eq!(record.member.role, Role::Owner);
     }
 }

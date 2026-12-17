@@ -50,12 +50,6 @@ impl Client {
         Ok(Self { http, base })
     }
 
-    /// The relay's base URL.
-    #[must_use]
-    pub fn base_url(&self) -> &RelayUrl {
-        &self.base
-    }
-
     /// Reads the discovery document and checks that the relay serves v1.
     ///
     /// # Errors
@@ -289,20 +283,6 @@ impl DriveClient {
         self.client
             .call(Method::GET, &path, Some(&self.token), NO_BODY)
             .await
-    }
-
-    /// Deletes one entry. Owners only.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Api`] with `not_found` if there is no such entry, or as for
-    /// [`Self::delete`].
-    pub async fn delete_entry(&self, seq: Seq) -> Result<(), Error> {
-        let path = self.path(&format!("entries/{seq}"));
-        self.client
-            .call_raw(Method::DELETE, &path, Some(&self.token), NO_BODY)
-            .await
-            .map(drop)
     }
 
     /// Follows the push stream, starting after `after`.

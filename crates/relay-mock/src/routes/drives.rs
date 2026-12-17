@@ -24,7 +24,6 @@ pub(super) async fn discovery(State(shared): State<AppState>) -> Response {
 }
 
 pub(super) async fn create_drive(State(shared): State<AppState>, body: Bytes) -> Response {
-    shared.create_gate.pass().await;
     let mut state = shared.lock();
     if let Err(response) = decode::<CreateDriveRequest>(&body) {
         return response;
@@ -41,9 +40,6 @@ pub(super) async fn create_drive(State(shared): State<AppState>, body: Bytes) ->
         },
     );
     let (owner, _) = state.add_member(&id, Role::Owner);
-    if std::mem::take(&mut state.offline_after_create) {
-        shared.offline.send_replace(true);
-    }
     cbor_response(StatusCode::CREATED, &record(&id, owner))
 }
 
@@ -64,7 +60,6 @@ pub(super) async fn delete_drive(
     Path(drive): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    shared.delete_gate.pass().await;
     let mut state = shared.lock();
     if let Err(response) = caller(&state, &drive, &headers).and_then(|m| require_owner(&m)) {
         return response;
