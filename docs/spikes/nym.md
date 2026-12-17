@@ -1,11 +1,11 @@
 # Spike: HTTP and SSE over the Nym mixnet
 
-This spike answers one question before private mode is built: how does a slashfs client carry HTTP requests and the Server-Sent Events push stream to a relay through the Nym mixnet, and how fast is it? It compares two options:
+Private mode sends all of an app's traffic through the Nym mixnet, so that no relay or storage backend learns the user's IP address. This spike ([#3](https://github.com/slashfs/relay/issues/3)) answers one question before private mode is built: how does a slashfs client carry HTTP requests and the Server-Sent Events push stream to a relay through the Nym mixnet, and how fast is it? It compares two options:
 
 - **Option A, the relay's own Nym client.** The relay runs a `nym-sdk` client and accepts mixnet streams. Each stream carries one HTTP/1.1 connection, served by the same router as HTTPS. The client opens streams to the relay's Nym address.
 - **Option B, an exit gateway to HTTPS.** The client opens TCP and TLS to the relay's ordinary HTTPS address through `nym-smolmix`, which tunnels IP packets to an IP packet router (IPR) on an exit gateway. The relay is unchanged.
 
-**Result: option A.** It carried every request except a 16 MiB upload, and kept a push stream open for 12 minutes, with `Last-Event-ID` resume working. Its small-request round trip is 1.21 s p50 and 1.65 s p95, close to the planning estimate of 1.6 s. Option B has the same latency, but its connections and its tunnel failed again and again, and its push stream died after 4 to 9 minutes in all three tries. Neither option is fast for blobs: a 4 MiB read takes 36 to 53 s at default settings. The decision is recorded in [ADR 0005](../adr/0005-private-mode-uses-the-relays-own-nym-client.md).
+**Result: option A.** It carried every request except a 16 MiB upload, and kept a push stream open for 12 minutes, with `Last-Event-ID` resume working. Its small-request round trip is 1.21 s p50 and 1.65 s p95, close to the estimate of 1.6 s in #3. Option B has a similar p50 (1.14 s) but worse tails (2.1 s p95, 16.8 s max), and its connections and its tunnel failed again and again, and its push stream died after 4 to 9 minutes in all three tries. Neither option is fast for blobs: a 4 MiB read takes 36 to 53 s at default settings. The decision is recorded in [ADR 0005](../adr/0005-private-mode-uses-the-relays-own-nym-client.md).
 
 The throwaway code is on the branch [`spike/nym-mixnet`](https://github.com/slashfs/relay/tree/spike/nym-mixnet), in `spikes/nym/`. It is not merged.
 
@@ -37,13 +37,13 @@ The internet baseline goes direct to the same Cloudflare address, so it crosses 
 | A | yes, 53 s | yes, 63 s | yes, 219 s | **failed** after about 4 min |
 | B | yes, 36 s and 47 s | **failed** twice | not reached | not reached |
 
-Option A failed the 16 MiB write in both runs with the stream error "peer unresponsive: keepalive pings unanswered". `nym-sdk` streams send a keepalive ping after 60 s without inbound data and fail after 3 unanswered pings. During a long upload nothing else comes back, and the pings went unanswered. Any upload over the mixnet that lasts about 4 minutes or more fails this way. Option B's 4 MiB writes failed with "peer closed connection without sending TLS close_notify": the TCP connection through the IPR closed mid-upload.
+Option A failed the 16 MiB write in both runs with the stream error "peer unresponsive: keepalive pings unanswered". `nym-sdk` streams send a keepalive ping after 60 s without inbound data and fail after 3 unanswered pings. During a long upload nothing else comes back, and the pings went unanswered. Any upload over the mixnet that lasts about 4 minutes or more fails this way. Option B's 4 MiB writes failed with "peer closed connection without sending TLS close_notify": the TCP connection through the IPR closed mid-upload. The test stops at the first failure, so option B's 16 MiB transfers never ran.
 
 **Disk.** `strace -e trace=openat,creat,rename,renameat2,mkdirat,unlinkat` of an option A client run and an option B client run found no file opened for writing, created, renamed or removed, outside `/dev`, `/proc` and `/sys`. Both clients use the SDK's ephemeral storage and keep everything in memory.
 
-The relay is option A's only side that writes, and what it needs depends on the storage it uses:
+The relay is option A's only side that writes. It was not traced; what it writes was read from its storage directory after each run, and depends on the storage it uses:
 
-- **The SDK's default on-disk storage** (`MixnetClientBuilder::new_with_default_storage`) keeps 5 key files and 3 SQLite databases: credentials, gateway registrations, and a persistent reply SURB store. After a restart the SDK logged that the reply SURB store was "inconsistent", and later that it had "not enough reply SURBs". This relay was unusable: the first request took 109 s, and 5 requests had a p50 of 35 s. An ephemeral relay on the same gateway answered in 1.03 s p50.
+- **The SDK's default on-disk storage** (`MixnetClientBuilder::new_with_default_storage`) keeps 5 key files and 3 SQLite databases: credentials, gateway registrations, and a persistent store of reply SURBs (single-use reply blocks, which let the relay answer a client without learning its address). This relay was unusable from its first start: the first request took 109 s, and 5 requests had a p50 of 35 s. After a restart the SDK logged that the reply SURB store was "inconsistent" and that it had "not enough reply SURBs", and no request completed. An ephemeral relay on the same gateway answered in 1.03 s p50, so the gateway was not the cause.
 - **Keys alone** (on-disk keys, gateway registrations in memory): after each restart the client registered with its gateway again, rewrote the key files and got a new address, even with the same gateway requested.
 - **Keys and gateway registrations** (`OnDiskKeys` and `OnDiskGatewaysDetails`, reply SURBs and credentials in memory): 5 key files and one 53 KiB SQLite file. The address stayed the same across 6 restarts. This is the setup used for every option A number below.
 
@@ -69,18 +69,18 @@ All times are milliseconds unless marked otherwise. "Setup" is starting the clie
 | Connect, typical | 7 | 1.7 to 3.3 s | 2.9 to 5.4 s |
 | Connect, worst seen | 8 | 36 s | 21 s, and timeouts |
 | Small request round trip, n=100 | p50 16, p95 30 | p50 1210, p95 1653, max 2906 | p50 1141, p95 2103, max 16758 |
-| Push latency, n=100 | long poll: p50 205, p95 292. SSE on loopback: p50 0. | SSE: p50 1182, p95 2360, max 7021 | long poll: p50 995, p95 1260, max 1762 |
+| Push latency, n=100 | long poll: p50 205, p95 292. SSE on loopback: under 1 ms. | SSE: p50 1182, p95 2360, max 7021 | long poll: p50 995, p95 1260, max 1762 |
 | 4 MiB read, time to first byte | 232 | 53.3 s | 1.8 to 2.1 s |
 | 4 MiB read, total | 241 (16.5 MiB/s) | 53.3 s (0.075 MiB/s) | 35.6 s (0.112 MiB/s) and 46.6 s (0.086 MiB/s) |
 | 16 MiB read, total | 258 (61.9 MiB/s) | 219 s (0.073 MiB/s) | not reached |
 | 4 MiB write | 80 | 62.5 s (0.064 MiB/s) | failed |
 | 16 MiB write | 238 | failed | not reached |
 
-To separate the mixnet from HTTP, the spike's `probe` command timed a raw `nym-sdk` stream echo between two local clients: p50 1008 ms and p95 1411 ms over 20 round trips, with 2.6 s to open the stream. A message sent by a client to itself took p50 604 ms and p95 814 ms. HTTP adds little to the mixnet's own round trip.
+To separate the mixnet from HTTP, the spike's `probe` command timed a raw `nym-sdk` stream echo between two local clients: p50 1008 ms and p95 1411 ms over 20 round trips, with 2.6 s to open the stream. A message sent by a client to itself took p50 604 ms and p95 814 ms. HTTP adds about 200 ms at p50 to the mixnet's own round trip (1210 ms against 1008 ms).
 
-For option A, push latency is about one round trip, because the post's response and the event come back over the mixnet together. It is measured from the start of the post.
+Push latency is measured from the start of the post on one client to the event arriving on a second client, each with its own Nym client. On option A it is about one round trip: half a round trip for the post to reach the relay, and half for the event to reach the second client. Option A has no like-for-like direct baseline, because the quick tunnel doesn't carry SSE and loopback has no network in between.
 
-**Why blobs are slow.** A Nym client sends packets at Poisson-distributed intervals, 20 ms on average by default (`message_sending_average_delay`), and each regular Sphinx packet carries 2 KiB. That allows about 100 KB/s, and both options measured 64 to 112 KB/s. On option A, time to first byte equals the total time, because a `MixnetStream` turns each write into one mixnet message, and hyper writes a 4 MiB response in one write. Two variations, each one run:
+**Why blobs are slow.** A Nym client sends packets at Poisson-distributed intervals, 20 ms on average by default (`message_sending_average_delay`), and each regular Sphinx packet carries 2 KiB. That allows about 100 KiB/s (0.098 MiB/s), and both options measured 0.064 to 0.112 MiB/s. On option A, time to first byte equals the total time, because a `MixnetStream` turns each write into one mixnet message, and hyper writes a 4 MiB response in one write. Two variations, each one run:
 
 - **Writes capped at 16 KiB on both sides.** Time to first byte fell to 2.1 s for 4 MiB and 1.6 s for 16 MiB, but totals rose to 132.7 s (0.030 MiB/s) and 308.5 s (0.052 MiB/s). The 16 MiB write still failed on the keepalive.
 - **The Poisson send delay at 5 ms on both sides.** Round trip p50 844 ms and p95 1240 ms (n=30). 4 MiB read 44.7 s (0.089 MiB/s), 4 MiB write 17.1 s (0.234 MiB/s), 16 MiB read 99.6 s (0.161 MiB/s), 16 MiB write 66.3 s (0.241 MiB/s), the only 16 MiB write that succeeded. At 2 ms the client's connection to its gateway closed and the first request never finished. The send delay sets the rate at which a client emits packets, real or cover, so changing it changes what an observer of the client's link to its gateway sees. It needs a deliberate choice before private mode uses it.
@@ -92,7 +92,7 @@ One relay-side Nym client and one client-side Nym client, at default settings:
 | k | A: k new streams with 1 request each | A: k SSE streams, 1 event fanned out | B: k new TCP and TLS connections with 1 request each |
 |---|---|---|---|
 | 8 | all ok, 3.4 s wall | all 8 delivered, p50 1.4 s, p95 1.6 s | all ok, 4.9 s wall. In another run all 8 timed out 3 times in a row. |
-| 16 | | | all ok after 4 TLS handshake failures were retried, 16.4 s wall |
+| 16 | not measured | not measured | all ok after 4 TLS handshake failures were retried, 16.4 s wall |
 | 32 | all ok, 6.1 s wall, p50 4.7 s | all 32 delivered, p50 1.6 s, p95 1.9 s | not measured |
 | 64 | all ok, 9.2 s wall, p50 7.3 s, p95 8.7 s | all 64 delivered, p50 1.9 s, p95 2.4 s | not measured |
 | 128 | all ok, 17.0 s wall, p50 12.7 s, p95 16.6 s. One stream open in the 64 or 128 run was retried. | all 128 delivered, p50 3.8 s, p95 5.2 s | not measured |
@@ -134,7 +134,7 @@ Beyond that, option A fits. Its HTTP traffic is an in-process byte stream (`Mixn
 ## How to reproduce
 
 ```sh
-git clone git@github.com:slashfs/relay.git && cd relay
+git clone https://github.com/slashfs/relay.git && cd relay
 git switch spike/nym-mixnet
 cd spikes/nym && cargo build --release
 B=$PWD/target/release/nym-spike
