@@ -54,9 +54,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@nightly
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: crates/api/fuzz
+          workspaces: crates/protocol/fuzz
       - run: cargo install cargo-fuzz --locked
       - run: cargo fuzz run ${{ matrix.target }} -- -max_total_time=60
-        working-directory: crates/api
+        working-directory: crates/protocol
         env:
           CARGO_BUILD_WARNINGS: warn

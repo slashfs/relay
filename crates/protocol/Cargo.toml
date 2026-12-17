@@ -1,0 +1,31 @@
+[package]
+name = "slashfs-protocol"
+description = "Wire types and client for the slashfs relay protocol"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["slashfs", "relay", "sync", "sse", "cbor"]
+categories = ["api-bindings", "network-programming"]
+
+[dependencies]
+base64.workspace = true
+ciborium.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_bytes.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["time"] }
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+cbor-diag.workspace = true
+slashfs-relay-mock = { path = "../relay-mock" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true
