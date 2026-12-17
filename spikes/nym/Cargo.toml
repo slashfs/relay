@@ -1,0 +1,29 @@
+[package]
+name = "nym-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+blake3 = "1"
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+futures-util = "0.3"
+hex = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+nym-sdk = "3.0.1"
+nym-smolmix = "3.0.1"
+rcgen = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["full"] }
+webpki-roots = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+nym-client-core = "3.0.1"
+
+[workspace]
