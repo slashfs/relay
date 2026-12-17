@@ -1,0 +1,12 @@
+[package]
+name = "slashfs-relay-test"
+description = "Relay protocol conformance suite behind slashfs relay test"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true

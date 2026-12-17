@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/*", "xtask"]
-exclude = ["crates/api/fuzz"]
+exclude = ["crates/protocol/fuzz"]
 resolver = "3"
 
 [workspace.package]
@@ -11,17 +11,12 @@ license = "Apache-2.0"
 repository = "https://github.com/slashfs/relay"
 
 [workspace.dependencies]
-arc-swap = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query"] }
 base64 = "0.23"
-bytes = "1"
 cbor-diag = "0.1"
 ciborium = "0.2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-opendal = { version = "0.60", default-features = false, features = ["services-s3", "reqsign-rustcrypto"] }
-opendal-executor-tokio = "0.60"
-opendal-http-transport-reqwest = { version = "0.60", default-features = false }
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
 serde_json = "1"

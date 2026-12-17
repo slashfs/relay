@@ -1,1 +1,1 @@
-doc-valid-idents = ["SigV4", "OpenDAL", "CBOR", ".."]
+doc-valid-idents = ["CBOR", ".."]

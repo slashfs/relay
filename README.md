@@ -6,14 +6,15 @@ A relay carries a drive's changes between members' machines, checks owner-signed
 
 This repo holds:
 
-- the protocol spec (`docs/`);
-- the wire types and client, published for relays and SDKs (`crates/api`, to become `slashfs-protocol`);
-- the relay server, starting from the in-process mock (`crates/provider-mock`);
-- the conformance suite any relay must pass (`crates/provider-test`).
+- the protocol spec (`docs/protocol/v1.md`);
+- `slashfs-protocol`, the wire types and client, published for relays and SDKs (`crates/protocol`);
+- `relay-mock`, an in-process mock relay for tests here and in SDKs (`crates/relay-mock`);
+- the relay server, `slashfs-relay` (to come);
+- `relay-test`, the conformance suite any relay must pass (`crates/relay-test`).
 
 The SDK and the mountable app are in [slashfs/client](https://github.com/slashfs/client).
 
-**Status:** early. The code is being moved from the earlier Provider API to the relay protocol.
+**Status:** early. The protocol is being written; drives, entries and the push stream work against `relay-mock`.
 
 ## Build
 
